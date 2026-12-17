@@ -1,0 +1,298 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>桌号管理与二维码生成</title>
+    <!-- 引入 Supabase JS SDK 和 QRCode.js -->
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+    <style>
+        * { box-sizing: border-box; }
+        body {
+            margin: 0;
+            padding: 30px 20px;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #1a1a2e, #16213e, #0f3460);
+            color: #fff;
+            min-height: 100vh;
+        }
+        .wrapper { max-width: 1100px; margin: 0 auto; }
+
+        .panel {
+            background: rgba(255, 255, 255, 0.1);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border: 1px solid rgba(255, 255, 255, 0.18);
+            border-radius: 20px;
+            padding: 26px;
+            margin-bottom: 28px;
+            box-shadow: 0 12px 32px rgba(0, 0, 0, 0.3);
+        }
+
+        h1 { margin: 0 0 8px 0; font-size: 1.7em; }
+        .subtitle { margin: 0 0 20px 0; color: rgba(255, 255, 255, 0.72); font-size: 0.92em; }
+
+        .add-row {
+            display: grid;
+            grid-template-columns: 1fr 1fr auto auto;
+            gap: 12px;
+            align-items: end;
+        }
+        @media (max-width: 720px) {
+            .add-row { grid-template-columns: 1fr; }
+        }
+
+        .field label {
+            display: block;
+            font-size: 0.85em;
+            margin-bottom: 6px;
+            color: rgba(255, 255, 255, 0.85);
+        }
+        .field input {
+            width: 100%;
+            padding: 11px 14px;
+            border-radius: 10px;
+            border: 1px solid rgba(255, 255, 255, 0.25);
+            background: rgba(0, 0, 0, 0.25);
+            color: #fff;
+            font-size: 1em;
+            outline: none;
+        }
+        .field input:focus { border-color: #FF5722; }
+
+        button {
+            border: none;
+            padding: 11px 20px;
+            border-radius: 10px;
+            font-size: 0.95em;
+            font-weight: bold;
+            cursor: pointer;
+            transition: transform 0.2s, opacity 0.2s;
+        }
+        button:hover { transform: translateY(-2px); opacity: 0.92; }
+        .btn-add { background: #FF5722; color: #fff; }
+        .btn-print { background: #03A9F4; color: #fff; }
+        .btn-refresh { background: rgba(255, 255, 255, 0.16); color: #fff; }
+
+        .status-msg {
+            margin-top: 12px;
+            font-size: 0.9em;
+            color: #FFD700;
+            min-height: 20px;
+        }
+
+        .qr-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+            gap: 20px;
+        }
+
+        .qr-card {
+            background: #ffffff;
+            color: #222;
+            border-radius: 16px;
+            padding: 20px;
+            text-align: center;
+            box-shadow: 0 10px 25px rgba(0, 0, 0, 0.25);
+            page-break-inside: avoid;
+        }
+        .qr-title { font-size: 1.4em; font-weight: bold; color: #FF5722; }
+        .qr-meta { font-size: 0.85em; color: #666; margin: 4px 0 12px 0; }
+        .qr-box {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            padding: 10px;
+            border: 1px solid #eee;
+            border-radius: 10px;
+            margin-bottom: 10px;
+        }
+        .qr-url {
+            font-size: 0.7em;
+            color: #888;
+            word-break: break-all;
+            margin-bottom: 12px;
+        }
+        .card-actions {
+            display: flex;
+            gap: 8px;
+        }
+        .btn-dl {
+            flex: 1;
+            background: #222;
+            color: #fff;
+            padding: 8px;
+            font-size: 0.85em;
+            border-radius: 8px;
+        }
+        .btn-open {
+            background: #e3f2fd;
+            color: #0277bd;
+            padding: 8px 12px;
+            font-size: 0.85em;
+            border-radius: 8px;
+            text-decoration: none;
+            font-weight: bold;
+        }
+
+        @media print {
+            body { background: #fff; color: #000; padding: 0; }
+            .panel, .card-actions, .qr-url { display: none !important; }
+            .qr-grid { grid-template-columns: repeat(3, 1fr); gap: 16px; }
+            .qr-card { box-shadow: none; border: 1px solid #ccc; }
+        }
+    </style>
+</head>
+<body>
+    <div class="wrapper">
+        <div class="panel">
+            <h1>桌号分配与二维码生成</h1>
+            <p class="subtitle">
+                自动同步 Supabase 的 <code>tables</code> 表，扫码后将自动跳转至：
+                <code>https://zheren922-ux.github.io/food-order-system/src/index.html?table=桌号</code>
+            </p>
+
+            <div class="add-row">
+                <div class="field">
+                    <label for="newTableNum">新桌号 (table_number)</label>
+                    <input type="text" id="newTableNum" placeholder="例如：1、2 或 T1、A2">
+                </div>
+                <div class="field">
+                    <label for="newCapacity">座位数 (capacity)</label>
+                    <input type="number" id="newCapacity" value="4" min="1">
+                </div>
+                <button class="btn-add" onclick="addTable()">+ 新增桌号</button>
+                <button class="btn-print" onclick="window.print()">打印全部</button>
+            </div>
+            <div style="margin-top: 12px;">
+                <button class="btn-refresh" onclick="loadTables()">刷新桌号列表</button>
+            </div>
+            <div class="status-msg" id="statusMsg"></div>
+        </div>
+
+        <div class="qr-grid" id="qrGrid"></div>
+    </div>
+
+    <script>
+        // 你的线上点餐首页地址
+        const BASE_ORDER_URL = 'https://zheren922-ux.github.io/food-order-system/src/index.html';
+
+        // Supabase 连接配置
+        const SUPABASE_URL = 'https://hyvucrvuvppmqwmbllhx.supabase.co';
+        const SUPABASE_ANON_KEY = 'sb_publishable_yr8WcSaae5gr11C_H-AJVg_bKczDwFt';
+        const supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+        const statusMsg = document.getElementById('statusMsg');
+
+        // 页面加载时自动从 Supabase 读取所有桌号
+        window.onload = loadTables;
+
+        async function loadTables() {
+            const grid = document.getElementById('qrGrid');
+            statusMsg.innerText = '正在从 Supabase 读取桌号...';
+            grid.innerHTML = '';
+
+            try {
+                const { data: tables, error } = await supabaseClient
+                    .from('tables')
+                    .select('*')
+                    .order('table_number', { ascending: true });
+
+                if (error) throw error;
+
+                if (!tables || tables.length === 0) {
+                    statusMsg.innerText = 'tables 表目前是空的，请先在上方新增一个桌号！';
+                    return;
+                }
+
+                statusMsg.innerText = `已加载 ${tables.length} 个桌号。`;
+
+                tables.forEach(table => {
+                    const targetUrl = `${BASE_ORDER_URL}?table=${encodeURIComponent(table.table_number)}`;
+                    const qrId = `qr-${table.id}`;
+
+                    const card = document.createElement('div');
+                    card.className = 'qr-card';
+                    card.innerHTML = `
+                        <div class="qr-title">Table ${table.table_number}</div>
+                        <div class="qr-meta">${table.capacity} 人座 · 状态：${table.status || 'available'}</div>
+                        <div class="qr-box" id="${qrId}"></div>
+                        <div class="qr-url">${targetUrl}</div>
+                        <div class="card-actions">
+                            <button class="btn-dl" onclick="downloadQR('${qrId}', 'Table-${table.table_number}.png')">下载图片</button>
+                            <a class="btn-open" href="${targetUrl}" target="_blank">测试</a>
+                        </div>
+                    `;
+                    grid.appendChild(card);
+
+                    new QRCode(document.getElementById(qrId), {
+                        text: targetUrl,
+                        width: 160,
+                        height: 160,
+                        colorDark: '#000000',
+                        colorLight: '#ffffff',
+                        correctLevel: QRCode.CorrectLevel.H
+                    });
+                });
+            } catch (err) {
+                console.error(err);
+                statusMsg.innerText = '读取失败：' + err.message;
+            }
+        }
+
+        async function addTable() {
+            const tableNum = document.getElementById('newTableNum').value.trim();
+            const capacity = parseInt(document.getElementById('newCapacity').value, 10);
+
+            if (!tableNum) {
+                alert('请输入桌号！');
+                return;
+            }
+            if (isNaN(capacity) || capacity < 1) {
+                alert('座位数必须大于 0！');
+                return;
+            }
+
+            statusMsg.innerText = `正在新增桌号 ${tableNum}...`;
+
+            try {
+                const { error } = await supabaseClient
+                    .from('tables')
+                    .insert([
+                        {
+                            table_number: tableNum,
+                            capacity: capacity,
+                            status: 'available'
+                        }
+                    ]);
+
+                if (error) throw error;
+
+                document.getElementById('newTableNum').value = '';
+                statusMsg.innerText = `桌号 ${tableNum} 新增成功！`;
+                loadTables();
+            } catch (err) {
+                console.error(err);
+                statusMsg.innerText = '新增失败：' + err.message;
+            }
+        }
+
+        function downloadQR(containerId, filename) {
+            const container = document.getElementById(containerId);
+            const canvas = container.querySelector('canvas');
+            const img = container.querySelector('img');
+            const dataUrl = canvas ? canvas.toDataURL('image/png') : (img ? img.src : '');
+
+            if (!dataUrl) {
+                alert('二维码尚未生成完成，请稍后再试');
+                return;
+            }
+            const link = document.createElement('a');
+            link.href = dataUrl;
+            link.download = filename;
+            link.click();
+        }
+    </script>
+</body>
+</html>
