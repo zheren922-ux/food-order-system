@@ -4,6 +4,8 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>餐厅点餐系统</title>
+    <!-- 1. 引入 Supabase JS SDK -->
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <style>
         /* 基础重置 */
         body, html {
@@ -15,14 +17,11 @@
 
         /* 背景图设置 */
         .bg-image {
-            /* 这里我使用了一张网络的高清美食占位图，你可以把url()里的链接换成你自己的本地图片路径，例如 url('bg.jpg') */
             background-image: url('https://images.unsplash.com/photo-1517248135467-4c7edcad34c4?ixlib=rb-4.0.3&auto=format&fit=crop&w=1920&q=80');
             background-position: center;
             background-repeat: no-repeat;
             background-size: cover;
             height: 100%;
-            
-            /* 使用 Flexbox 让内容居中 */
             display: flex;
             flex-direction: column;
             justify-content: center;
@@ -30,7 +29,7 @@
             color: white;
         }
 
-        /* 半透明的黑色内容框，让文字在复杂背景上更清晰 */
+        /* 半透明的黑色内容框 */
         .container {
             background: rgba(0, 0, 0, 0.65);
             padding: 50px;
@@ -53,7 +52,7 @@
         .table-info {
             font-size: 1.6em;
             margin-bottom: 40px;
-            color: #FFD700; /* 金黄色 */
+            color: #FFD700;
             font-weight: bold;
             min-height: 35px;
         }
@@ -79,19 +78,24 @@
             box-shadow: 0 4px 15px rgba(0,0,0,0.2);
         }
 
-        /* Start Ordering 按钮 (主色调：鲜艳的橙红色) */
+        button:disabled {
+            opacity: 0.6;
+            cursor: not-allowed;
+        }
+
+        /* Start Ordering 按钮 */
         .btn-start {
             background-color: #FF5722;
             color: white;
         }
 
-        .btn-start:hover {
+        .btn-start:hover:not(:disabled) {
             background-color: #E64A19;
             transform: translateY(-3px);
             box-shadow: 0 6px 20px rgba(255, 87, 34, 0.4);
         }
 
-        /* Check Ordering 按钮 (副色调：蓝色) */
+        /* Check Ordering 按钮 */
         .btn-check {
             background-color: #03A9F4;
             color: white;
@@ -110,66 +114,104 @@
         <div class="container">
             <h1>欢迎光临</h1>
             
-            <!-- 这里用于动态显示桌号 -->
+            <!-- 动态显示桌号 -->
             <div class="table-info" id="tableDisplay">正在识别桌号...</div>
 
             <div class="btn-group">
-                <button class="btn-start" onclick="startOrdering()">Start Ordering</button>
-                <button class="btn-check" onclick="checkOrdering()">Check Ordering</button>
+                <!-- 加上 id="startBtn" 方便控制状态 -->
+                <button class="btn-start" id="startBtn" onclick="startOrdering()">Start Ordering</button>
+                <button class="btn-check" id="checkBtn" onclick="checkOrdering()">Check Ordering</button>
             </div>
         </div>
     </div>
 
     <script>
+        // 2. 初始化 Supabase（注意 URL 后缀是 .co）
+        const SUPABASE_URL = 'https://hyvucrvuvppmqwmbllhx.supabase.co';
+        const SUPABASE_ANON_KEY = 'sb_publishable_yr8WcSaae5gr11C_H-AJVg_bKczDwFt';
+        const supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
         // --- 核心逻辑：自动侦测桌号 ---
-        // 顾客扫码时，URL通常是这样的格式： index.html?table=8
-        
         function detectTableNumber() {
-            // 获取当前网址中的参数
             const urlParams = new URLSearchParams(window.location.search);
-            const tableNum = urlParams.get('table'); // 抓取 "table" 后面的值
-            
+            const tableNum = urlParams.get('table');
             const displayElement = document.getElementById('tableDisplay');
 
             if (tableNum) {
-                // 如果成功抓取到桌号
                 displayElement.innerText = '当前桌位：Table ' + tableNum;
-                // 将桌号保存在浏览器的 Session 中，这样点餐页面和结账页面也能读取到是几号桌
                 sessionStorage.setItem('currentTable', tableNum);
             } else {
-                // 如果直接打开网页，没有带桌号参数
                 displayElement.innerText = '未检测到桌号，请扫码点餐';
                 displayElement.style.color = '#ff6b6b';
             }
         }
 
-        // 当网页加载完成时，立刻执行侦测功能
         window.onload = detectTableNumber;
 
-        // 点击 Start Ordering 的事件
-        function startOrdering() {
+        // 3. 点击 Start Ordering：连接 Supabase 查桌号并创建订单
+        async function startOrdering() {
             const tableNum = sessionStorage.getItem('currentTable');
-            if(!tableNum) {
+            if (!tableNum) {
                 alert("请使用微信/相机扫描桌上的专属二维码以获取桌号！");
                 return;
             }
-            
-            // 以后这里可以替换成跳转到你的菜单页面，比如：
-            // window.location.href = "menu.html";
-            alert("桌号已确认：" + tableNum + "。准备跳转到点餐页面...");
+
+            const startBtn = document.getElementById('startBtn');
+            startBtn.innerText = "连接中...";
+            startBtn.disabled = true;
+
+            try {
+                // 第一步：去 tables 表查出对应的 UUID (id)
+                const { data: tableData, error: tableError } = await supabaseClient
+                    .from('tables')
+                    .select('id')
+                    .eq('table_number', tableNum)
+                    .single();
+
+                if (tableError || !tableData) {
+                    throw new Error(`找不到桌号 "${tableNum}"，请确认 Supabase 的 tables 表里已添加该桌号`);
+                }
+
+                // 第二步：用 table_id 写入 orders 表创建新订单
+                const { data: orderData, error: orderError } = await supabaseClient
+                    .from('orders')
+                    .insert([
+                        {
+                            table_id: tableData.id,
+                            order_type: 'dine_in',
+                            status: 'pending'
+                        }
+                    ])
+                    .select()
+                    .single();
+
+                if (orderError) throw orderError;
+
+                // 保存订单 ID，跳转到 menu.html 后加菜时直接用它
+                sessionStorage.setItem('currentOrderId', orderData.id);
+                sessionStorage.setItem('currentTableId', tableData.id);
+
+                alert("桌号 " + tableNum + " 已成功连接并开台！准备进入菜单...");
+                // window.location.href = "menu.html"; // 做好 menu.html 后取消这行注释
+
+            } catch (error) {
+                alert("连接数据库失败：" + error.message);
+                console.error(error);
+            } finally {
+                startBtn.innerText = "Start Ordering";
+                startBtn.disabled = false;
+            }
         }
 
-        // 点击 Check Ordering 的事件
+        // 4. 点击 Check Ordering
         function checkOrdering() {
             const tableNum = sessionStorage.getItem('currentTable');
-            if(!tableNum) {
+            if (!tableNum) {
                 alert("请使用微信/相机扫描桌上的专属二维码以获取桌号！");
                 return;
             }
-            
-            // 以后这里可以替换成跳转到你的订单查询页面，比如：
-            // window.location.href = "order.html";
             alert("桌号已确认：" + tableNum + "。准备跳转到订单查询页面...");
+            // window.location.href = "order.html"; // 做好 order.html 后取消这行注释
         }
     </script>
 </body>
