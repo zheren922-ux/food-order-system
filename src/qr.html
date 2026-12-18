@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>桌号管理与二维码生成</title>
+    <title>Admin - 桌号管理与二维码生成</title>
     <!-- 引入 Supabase JS SDK 和 QRCode.js -->
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
@@ -17,7 +17,7 @@
             color: #fff;
             min-height: 100vh;
         }
-        .wrapper { max-width: 1100px; margin: 0 auto; }
+        .wrapper { max-width: 1120px; margin: 0 auto; }
 
         .panel {
             background: rgba(255, 255, 255, 0.1);
@@ -30,8 +30,17 @@
             box-shadow: 0 12px 32px rgba(0, 0, 0, 0.3);
         }
 
-        h1 { margin: 0 0 8px 0; font-size: 1.7em; }
-        .subtitle { margin: 0 0 20px 0; color: rgba(255, 255, 255, 0.72); font-size: 0.92em; }
+        .top-bar {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 12px;
+            margin-bottom: 10px;
+        }
+
+        h1 { margin: 0; font-size: 1.7em; }
+        .subtitle { margin: 0 0 20px 0; color: rgba(255, 255, 255, 0.75); font-size: 0.92em; line-height: 1.5; }
 
         .add-row {
             display: grid;
@@ -61,30 +70,43 @@
         }
         .field input:focus { border-color: #FF5722; }
 
-        button {
+        .toolbar {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 10px;
+            margin-top: 14px;
+        }
+
+        button, .btn-link {
             border: none;
-            padding: 11px 20px;
+            padding: 11px 18px;
             border-radius: 10px;
             font-size: 0.95em;
             font-weight: bold;
             cursor: pointer;
             transition: transform 0.2s, opacity 0.2s;
+            text-decoration: none;
+            display: inline-block;
         }
-        button:hover { transform: translateY(-2px); opacity: 0.92; }
+        button:hover, .btn-link:hover { transform: translateY(-2px); opacity: 0.92; }
+        button:disabled { opacity: 0.55; cursor: not-allowed; transform: none; }
+
         .btn-add { background: #FF5722; color: #fff; }
+        .btn-init { background: #4CAF50; color: #fff; }
         .btn-print { background: #03A9F4; color: #fff; }
         .btn-refresh { background: rgba(255, 255, 255, 0.16); color: #fff; }
+        .btn-back { background: rgba(255, 255, 255, 0.14); color: #fff; font-size: 0.88em; padding: 9px 15px; }
 
         .status-msg {
-            margin-top: 12px;
-            font-size: 0.9em;
+            margin-top: 14px;
+            font-size: 0.92em;
             color: #FFD700;
-            min-height: 20px;
+            min-height: 22px;
         }
 
         .qr-grid {
             display: grid;
-            grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+            grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
             gap: 20px;
         }
 
@@ -97,7 +119,7 @@
             box-shadow: 0 10px 25px rgba(0, 0, 0, 0.25);
             page-break-inside: avoid;
         }
-        .qr-title { font-size: 1.4em; font-weight: bold; color: #FF5722; }
+        .qr-title { font-size: 1.5em; font-weight: bold; color: #FF5722; }
         .qr-meta { font-size: 0.85em; color: #666; margin: 4px 0 12px 0; }
         .qr-box {
             display: flex;
@@ -147,27 +169,33 @@
 <body>
     <div class="wrapper">
         <div class="panel">
-            <h1>桌号分配与二维码生成</h1>
+            <div class="top-bar">
+                <h1>Admin 桌号管理与二维码</h1>
+                <a class="btn-link btn-back" href="index.html">← 返回点餐首页</a>
+            </div>
             <p class="subtitle">
-                自动同步 Supabase 的 <code>tables</code> 表，扫码后将自动跳转至：
+                自动同步 Supabase 的 <code>tables</code> 表。顾客扫描二维码后将自动进入：
                 <code>https://zheren922-ux.github.io/food-order-system/src/index.html?table=桌号</code>
             </p>
 
             <div class="add-row">
                 <div class="field">
-                    <label for="newTableNum">新桌号 (table_number)</label>
-                    <input type="text" id="newTableNum" placeholder="例如：1、2 或 T1、A2">
+                    <label for="newTableNum">新增桌号 (table_number)</label>
+                    <input type="text" id="newTableNum" placeholder="例如：T11">
                 </div>
                 <div class="field">
                     <label for="newCapacity">座位数 (capacity)</label>
                     <input type="number" id="newCapacity" value="4" min="1">
                 </div>
-                <button class="btn-add" onclick="addTable()">+ 新增桌号</button>
-                <button class="btn-print" onclick="window.print()">打印全部</button>
+                <button class="btn-add" id="addBtn" onclick="addTable()">+ 新增桌号</button>
+                <button class="btn-print" onclick="window.print()">打印全部二维码</button>
             </div>
-            <div style="margin-top: 12px;">
-                <button class="btn-refresh" onclick="loadTables()">刷新桌号列表</button>
+
+            <div class="toolbar">
+                <button class="btn-init" id="initBtn" onclick="initDefaultTables()">一键生成 T1 ~ T10</button>
+                <button class="btn-refresh" onclick="loadTables()">刷新列表</button>
             </div>
+
             <div class="status-msg" id="statusMsg"></div>
         </div>
 
@@ -185,9 +213,28 @@
 
         const statusMsg = document.getElementById('statusMsg');
 
-        // 页面加载时自动从 Supabase 读取所有桌号
+        // 自然排序函数：确保 T1, T2 ... T9, T10, T11 按数字顺序排
+        function naturalSortTables(a, b) {
+            return a.table_number.localeCompare(b.table_number, undefined, { numeric: true, sensitivity: 'base' });
+        }
+
+        // 计算下一个建议的桌号（例如已有 T1~T10，就自动填入 T11）
+        function suggestNextTableNumber(tables) {
+            let maxNum = 0;
+            tables.forEach(t => {
+                const match = String(t.table_number).match(/^T(\d+)$/i);
+                if (match) {
+                    const num = parseInt(match[1], 10);
+                    if (num > maxNum) maxNum = num;
+                }
+            });
+            const nextNum = maxNum > 0 ? maxNum + 1 : 1;
+            document.getElementById('newTableNum').value = `T${nextNum}`;
+        }
+
         window.onload = loadTables;
 
+        // 读取所有桌号并渲染二维码
         async function loadTables() {
             const grid = document.getElementById('qrGrid');
             statusMsg.innerText = '正在从 Supabase 读取桌号...';
@@ -196,17 +243,21 @@
             try {
                 const { data: tables, error } = await supabaseClient
                     .from('tables')
-                    .select('*')
-                    .order('table_number', { ascending: true });
+                    .select('*');
 
                 if (error) throw error;
 
                 if (!tables || tables.length === 0) {
-                    statusMsg.innerText = 'tables 表目前是空的，请先在上方新增一个桌号！';
+                    statusMsg.innerText = '目前还没有桌号，请点击「一键生成 T1 ~ T10」按钮初始化 10 张桌子！';
+                    document.getElementById('newTableNum').value = 'T1';
                     return;
                 }
 
-                statusMsg.innerText = `已加载 ${tables.length} 个桌号。`;
+                // 按自然顺序排列 T1 -> T10 -> T11...
+                tables.sort(naturalSortTables);
+                suggestNextTableNumber(tables);
+
+                statusMsg.innerText = `已加载 ${tables.length} 张桌子。`;
 
                 tables.forEach(table => {
                     const targetUrl = `${BASE_ORDER_URL}?table=${encodeURIComponent(table.table_number)}`;
@@ -221,7 +272,7 @@
                         <div class="qr-url">${targetUrl}</div>
                         <div class="card-actions">
                             <button class="btn-dl" onclick="downloadQR('${qrId}', 'Table-${table.table_number}.png')">下载图片</button>
-                            <a class="btn-open" href="${targetUrl}" target="_blank">测试</a>
+                            <a class="btn-open" href="${targetUrl}" target="_blank">扫码测试</a>
                         </div>
                     `;
                     grid.appendChild(card);
@@ -241,8 +292,58 @@
             }
         }
 
+        // 一键生成 T1 ~ T10（会自动跳过已经存在的桌号，防止报错）
+        async function initDefaultTables() {
+            const initBtn = document.getElementById('initBtn');
+            initBtn.disabled = true;
+            statusMsg.innerText = '正在检查并生成 T1 ~ T10...';
+
+            try {
+                // 先查出已有的桌号
+                const { data: existing, error: fetchError } = await supabaseClient
+                    .from('tables')
+                    .select('table_number');
+
+                if (fetchError) throw fetchError;
+
+                const existingSet = new Set((existing || []).map(t => t.table_number.toUpperCase()));
+                const toInsert = [];
+
+                for (let i = 1; i <= 10; i++) {
+                    const name = `T${i}`;
+                    if (!existingSet.has(name)) {
+                        toInsert.push({
+                            table_number: name,
+                            capacity: 4,
+                            status: 'available'
+                        });
+                    }
+                }
+
+                if (toInsert.length === 0) {
+                    statusMsg.innerText = 'T1 ~ T10 已经全部存在，无需重复生成！';
+                    return;
+                }
+
+                const { error: insertError } = await supabaseClient
+                    .from('tables')
+                    .insert(toInsert);
+
+                if (insertError) throw insertError;
+
+                statusMsg.innerText = `成功新增 ${toInsert.length} 张桌子（T1 ~ T10 已就绪）！`;
+                await loadTables();
+            } catch (err) {
+                console.error(err);
+                statusMsg.innerText = '批量生成失败：' + err.message;
+            } finally {
+                initBtn.disabled = false;
+            }
+        }
+
+        // 手动新增单个桌号（例如 T11, T12...）
         async function addTable() {
-            const tableNum = document.getElementById('newTableNum').value.trim();
+            const tableNum = document.getElementById('newTableNum').value.trim().toUpperCase();
             const capacity = parseInt(document.getElementById('newCapacity').value, 10);
 
             if (!tableNum) {
@@ -254,6 +355,8 @@
                 return;
             }
 
+            const addBtn = document.getElementById('addBtn');
+            addBtn.disabled = true;
             statusMsg.innerText = `正在新增桌号 ${tableNum}...`;
 
             try {
@@ -269,12 +372,13 @@
 
                 if (error) throw error;
 
-                document.getElementById('newTableNum').value = '';
                 statusMsg.innerText = `桌号 ${tableNum} 新增成功！`;
-                loadTables();
+                await loadTables();
             } catch (err) {
                 console.error(err);
                 statusMsg.innerText = '新增失败：' + err.message;
+            } finally {
+                addBtn.disabled = false;
             }
         }
 
