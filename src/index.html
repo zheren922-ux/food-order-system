@@ -106,21 +106,6 @@
             transform: translateY(-3px);
             box-shadow: 0 6px 20px rgba(3, 169, 244, 0.4);
         }
-
-        /* Admin 按钮 */
-        .btn-admin {
-            background-color: rgba(255, 255, 255, 0.15);
-            color: white;
-            border: 1px solid rgba(255, 255, 255, 0.35);
-            font-size: 1.1em;
-            padding: 14px 30px;
-        }
-
-        .btn-admin:hover {
-            background-color: rgba(255, 255, 255, 0.28);
-            transform: translateY(-3px);
-            box-shadow: 0 6px 20px rgba(255, 255, 255, 0.15);
-        }
     </style>
 </head>
 <body>
@@ -136,7 +121,6 @@
                 <!-- 加上 id="startBtn" 方便控制状态 -->
                 <button class="btn-start" id="startBtn" onclick="startOrdering()">Start Ordering</button>
                 <button class="btn-check" id="checkBtn" onclick="checkOrdering()">Check Ordering</button>
-                <button class="btn-admin" id="adminBtn" onclick="goToAdmin()">Admin</button>
             </div>
         </div>
     </div>
@@ -208,7 +192,7 @@
                 sessionStorage.setItem('currentTableId', tableData.id);
 
                 alert("桌号 " + tableNum + " 已成功连接并开台！准备进入菜单...");
-                window.location.href = "menu.html"; 
+                // window.location.href = "menu.html"; // 做好 menu.html 后取消这行注释
 
             } catch (error) {
                 alert("连接数据库失败：" + error.message);
@@ -227,12 +211,7 @@
                 return;
             }
             alert("桌号已确认：" + tableNum + "。准备跳转到订单查询页面...");
-            window.location.href = "order.html";
-        }
-
-        // 5. 点击 Admin 跳转到管理后台（无需扫码桌号也可进入）
-        function goToAdmin() {
-            window.location.href = "admin.html"; // 如果是跳到二维码生成页，可改为 "qr.html"
+            // window.location.href = "order.html"; // 做好 order.html 后取消这行注释
         }
     </script>
 </body>
