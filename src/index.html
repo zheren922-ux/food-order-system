@@ -118,7 +118,6 @@
             <div class="table-info" id="tableDisplay">正在识别桌号...</div>
 
             <div class="btn-group">
-                <!-- 加上 id="startBtn" 方便控制状态 -->
                 <button class="btn-start" id="startBtn" onclick="startOrdering()">Start Ordering</button>
                 <button class="btn-check" id="checkBtn" onclick="checkOrdering()">Check Ordering</button>
             </div>
@@ -148,7 +147,7 @@
 
         window.onload = detectTableNumber;
 
-        // 3. 点击 Start Ordering：连接 Supabase 查桌号并创建订单
+        // 3. 点击 Start Ordering：必须检测到桌号，检测到任何桌号都允许进入 menu.html
         async function startOrdering() {
             const tableNum = sessionStorage.getItem('currentTable');
             if (!tableNum) {
@@ -157,50 +156,46 @@
             }
 
             const startBtn = document.getElementById('startBtn');
-            startBtn.innerText = "连接中...";
+            startBtn.innerText = "进入菜单中...";
             startBtn.disabled = true;
 
             try {
-                // 第一步：去 tables 表查出对应的 UUID (id)
+                // 尝试去 tables 表查对应的 UUID 并创建订单
                 const { data: tableData, error: tableError } = await supabaseClient
                     .from('tables')
                     .select('id')
                     .eq('table_number', tableNum)
                     .single();
 
-                if (tableError || !tableData) {
-                    throw new Error(`找不到桌号 "${tableNum}"，请确认 Supabase 的 tables 表里已添加该桌号`);
+                if (!tableError && tableData) {
+                    sessionStorage.setItem('currentTableId', tableData.id);
+
+                    const { data: orderData, error: orderError } = await supabaseClient
+                        .from('orders')
+                        .insert([
+                            {
+                                table_id: tableData.id,
+                                order_type: 'dine_in',
+                                status: 'pending'
+                            }
+                        ])
+                        .select()
+                        .single();
+
+                    if (!orderError && orderData) {
+                        sessionStorage.setItem('currentOrderId', orderData.id);
+                    } else if (orderError) {
+                        console.warn("创建订单失败，仍继续进入菜单：", orderError.message);
+                    }
+                } else {
+                    console.warn(`tables 表中未找到桌号 "${tableNum}"，仍继续进入菜单`);
                 }
-
-                // 第二步：用 table_id 写入 orders 表创建新订单
-                const { data: orderData, error: orderError } = await supabaseClient
-                    .from('orders')
-                    .insert([
-                        {
-                            table_id: tableData.id,
-                            order_type: 'dine_in',
-                            status: 'pending'
-                        }
-                    ])
-                    .select()
-                    .single();
-
-                if (orderError) throw orderError;
-
-                // 保存订单 ID，跳转到 menu.html 后加菜时直接用它
-                sessionStorage.setItem('currentOrderId', orderData.id);
-                sessionStorage.setItem('currentTableId', tableData.id);
-
-                alert("桌号 " + tableNum + " 已成功连接并开台！准备进入菜单...");
-                // window.location.href = "menu.html"; // 做好 menu.html 后取消这行注释
-
             } catch (error) {
-                alert("连接数据库失败：" + error.message);
-                console.error(error);
-            } finally {
-                startBtn.innerText = "Start Ordering";
-                startBtn.disabled = false;
+                console.error("连接数据库出错，仍继续进入菜单：", error);
             }
+
+            // 只要检测到桌号，不管数据库里有没有这个桌号，都会跳转到 menu.html
+            window.location.href = `menu.html?table=${encodeURIComponent(tableNum)}`;
         }
 
         // 4. 点击 Check Ordering
@@ -210,8 +205,7 @@
                 alert("请使用微信/相机扫描桌上的专属二维码以获取桌号！");
                 return;
             }
-            alert("桌号已确认：" + tableNum + "。准备跳转到订单查询页面...");
-            // window.location.href = "order.html"; // 做好 order.html 后取消这行注释
+            window.location.href = `order.html?table=${encodeURIComponent(tableNum)}`;
         }
     </script>
 </body>
