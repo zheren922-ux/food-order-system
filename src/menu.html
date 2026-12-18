@@ -1,0 +1,742 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>菜单 - 餐厅点餐系统</title>
+    <!-- 引入 Supabase JS SDK -->
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <style>
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+            background-color: #f6f6f6;
+            color: #222;
+            display: flex;
+            justify-content: center;
+        }
+
+        /* 模拟手机端居中容器（电脑看也精致，手机看自动全屏） */
+        .app-shell {
+            width: 100%;
+            max-width: 440px;
+            min-height: 100vh;
+            background-color: #ffffff;
+            padding-bottom: 100px;
+            position: relative;
+            box-shadow: 0 0 25px rgba(0, 0, 0, 0.06);
+        }
+
+        /* 1. 顶部返回 + 搜索栏 */
+        .top-bar {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            padding: 14px 16px;
+            position: sticky;
+            top: 0;
+            background: rgba(255, 255, 255, 0.95);
+            backdrop-filter: blur(8px);
+            z-index: 20;
+        }
+
+        .btn-back {
+            width: 38px;
+            height: 38px;
+            border-radius: 50%;
+            border: 1px solid #ececec;
+            background: #fff;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            font-size: 18px;
+            color: #222;
+            flex-shrink: 0;
+        }
+
+        .search-box {
+            flex: 1;
+            display: flex;
+            align-items: center;
+            background: #f5f5f5;
+            border-radius: 999px;
+            padding: 9px 14px;
+            gap: 8px;
+        }
+
+        .search-box input {
+            border: none;
+            background: transparent;
+            outline: none;
+            width: 100%;
+            font-size: 14px;
+            color: #333;
+        }
+
+        .search-box input::placeholder {
+            color: #9e9e9e;
+        }
+
+        .table-badge {
+            font-size: 11px;
+            font-weight: 700;
+            color: #b77900;
+            background: #fff4cc;
+            padding: 4px 8px;
+            border-radius: 999px;
+            white-space: nowrap;
+        }
+
+        /* 2. Hero 横幅图 */
+        .hero-wrapper {
+            padding: 0 16px;
+        }
+
+        .hero-banner {
+            width: 100%;
+            height: 170px;
+            border-radius: 18px;
+            overflow: hidden;
+            position: relative;
+            background-image: url('https://images.unsplash.com/photo-1504674900247-0877df9cc836?auto=format&fit=crop&w=900&q=80');
+            background-size: cover;
+            background-position: center;
+        }
+
+        .hero-overlay {
+            position: absolute;
+            inset: 0;
+            background: linear-gradient(to top, rgba(0, 0, 0, 0.65) 0%, rgba(0, 0, 0, 0.08) 60%);
+            display: flex;
+            flex-direction: column;
+            justify-content: flex-end;
+            align-items: center;
+            padding-bottom: 16px;
+            color: #fff;
+        }
+
+        .hero-title {
+            font-size: 20px;
+            font-weight: 700;
+            letter-spacing: 0.5px;
+        }
+
+        .hero-subtitle {
+            font-size: 12px;
+            opacity: 0.88;
+            margin-top: 2px;
+        }
+
+        /* 3. Categories 分类胶囊 */
+        .section {
+            padding: 18px 16px 0;
+        }
+
+        .section-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 12px;
+        }
+
+        .section-title {
+            font-size: 16px;
+            font-weight: 700;
+            color: #1f1f1f;
+        }
+
+        .see-all {
+            font-size: 12px;
+            color: #9e9e9e;
+            cursor: pointer;
+            background: none;
+            border: none;
+        }
+
+        .categories-scroll {
+            display: flex;
+            gap: 10px;
+            overflow-x: auto;
+            padding-bottom: 6px;
+            scrollbar-width: none;
+        }
+
+        .categories-scroll::-webkit-scrollbar {
+            display: none;
+        }
+
+        .cat-pill {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            padding: 5px 14px 5px 5px;
+            border-radius: 999px;
+            background: #f5f5f5;
+            border: 1.5px solid transparent;
+            cursor: pointer;
+            flex-shrink: 0;
+            transition: all 0.2s ease;
+        }
+
+        .cat-pill.active {
+            background: #fff9e6;
+            border-color: #ffd95a;
+        }
+
+        .cat-pill img {
+            width: 34px;
+            height: 34px;
+            border-radius: 50%;
+            object-fit: cover;
+        }
+
+        .cat-pill span {
+            font-size: 13px;
+            font-weight: 600;
+            color: #333;
+            white-space: nowrap;
+        }
+
+        /* 4. 菜品列表卡片 */
+        .menu-list {
+            display: flex;
+            flex-direction: column;
+            gap: 14px;
+            margin-top: 4px;
+        }
+
+        .food-card {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            background: #ffffff;
+            border-radius: 16px;
+            padding: 10px;
+            border: 1px solid #f0f0f0;
+            box-shadow: 0 4px 14px rgba(0, 0, 0, 0.03);
+        }
+
+        .food-img-wrap {
+            position: relative;
+            width: 92px;
+            height: 92px;
+            flex-shrink: 0;
+            border-radius: 14px;
+            overflow: hidden;
+            background: #f2f2f2;
+        }
+
+        .food-img-wrap img {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+        }
+
+        .badge-best {
+            position: absolute;
+            bottom: 6px;
+            left: 6px;
+            background: #e53935;
+            color: #fff;
+            font-size: 10px;
+            font-weight: 700;
+            padding: 2px 7px;
+            border-radius: 999px;
+        }
+
+        .food-info {
+            flex: 1;
+            min-width: 0;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            min-height: 86px;
+            padding: 2px 0;
+        }
+
+        .food-top {
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-start;
+            gap: 8px;
+        }
+
+        .food-name {
+            font-size: 15px;
+            font-weight: 700;
+            color: #1f1f1f;
+            line-height: 1.25;
+        }
+
+        .food-price {
+            font-size: 14px;
+            font-weight: 700;
+            color: #1f1f1f;
+            white-space: nowrap;
+        }
+
+        .food-bottom {
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-end;
+            gap: 8px;
+            margin-top: 6px;
+        }
+
+        .food-desc {
+            font-size: 12px;
+            color: #9e9e9e;
+            line-height: 1.35;
+            display: -webkit-box;
+            -webkit-line-clamp: 2;
+            line-clamp: 2;
+            -webkit-box-orient: vertical;
+            overflow: hidden;
+        }
+
+        /* 黄色加减步进器 */
+        .stepper {
+            display: flex;
+            align-items: center;
+            gap: 7px;
+            flex-shrink: 0;
+        }
+
+        .btn-qty {
+            width: 28px;
+            height: 28px;
+            border-radius: 50%;
+            border: none;
+            background: #ffdf66;
+            color: #222;
+            font-size: 18px;
+            font-weight: 600;
+            line-height: 1;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            transition: transform 0.12s;
+        }
+
+        .btn-qty:active {
+            transform: scale(0.9);
+        }
+
+        .btn-qty.minus {
+            background: #ffecb3;
+        }
+
+        .qty-num {
+            font-size: 14px;
+            font-weight: 700;
+            min-width: 16px;
+            text-align: center;
+        }
+
+        /* 5. 底部悬浮购物车栏 */
+        .cart-bar-wrap {
+            position: fixed;
+            bottom: 16px;
+            left: 50%;
+            transform: translateX(-50%);
+            width: calc(100% - 32px);
+            max-width: 408px;
+            z-index: 30;
+            display: none;
+        }
+
+        .cart-bar {
+            background: #1f1f1f;
+            color: #fff;
+            border-radius: 999px;
+            padding: 10px 10px 10px 18px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            box-shadow: 0 10px 28px rgba(0, 0, 0, 0.25);
+        }
+
+        .cart-summary {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .cart-count {
+            background: #ffdf66;
+            color: #222;
+            font-size: 13px;
+            font-weight: 800;
+            min-width: 24px;
+            height: 24px;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 0 6px;
+        }
+
+        .cart-total {
+            font-size: 16px;
+            font-weight: 700;
+        }
+
+        .btn-submit {
+            background: #ffdf66;
+            color: #222;
+            border: none;
+            border-radius: 999px;
+            padding: 11px 22px;
+            font-size: 14px;
+            font-weight: 700;
+            cursor: pointer;
+        }
+
+        .btn-submit:disabled {
+            opacity: 0.6;
+        }
+
+        .empty-state {
+            text-align: center;
+            padding: 40px 20px;
+            color: #9e9e9e;
+            font-size: 14px;
+        }
+    </style>
+</head>
+<body>
+    <div class="app-shell">
+        <!-- 顶部导航与搜索 -->
+        <div class="top-bar">
+            <button class="btn-back" onclick="goBack()" title="返回">‹</button>
+            <div class="search-box">
+                <input type="text" id="searchInput" placeholder="Search" oninput="renderMenu()">
+                <span class="table-badge" id="tableBadge">Table --</span>
+            </div>
+        </div>
+
+        <!-- Hero 横幅 -->
+        <div class="hero-wrapper">
+            <div class="hero-banner">
+                <div class="hero-overlay">
+                    <div class="hero-title">Bruncherie</div>
+                    <div class="hero-subtitle">Freshly made · Order directly from your table</div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 分类胶囊 -->
+        <div class="section">
+            <div class="section-header">
+                <div class="section-title">Categories</div>
+            </div>
+            <div class="categories-scroll" id="categoryList"></div>
+        </div>
+
+        <!-- 推荐菜品列表 -->
+        <div class="section">
+            <div class="section-header">
+                <div class="section-title">Recommended for you</div>
+                <button class="see-all" onclick="selectCategory('all')">See all</button>
+            </div>
+            <div class="menu-list" id="menuList">
+                <div class="empty-state">正在加载菜单...</div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 底部悬浮购物车 -->
+    <div class="cart-bar-wrap" id="cartBarWrap">
+        <div class="cart-bar">
+            <div class="cart-summary">
+                <div class="cart-count" id="cartCount">0</div>
+                <div class="cart-total" id="cartTotal">RM 0.00</div>
+            </div>
+            <button class="btn-submit" id="submitOrderBtn" onclick="submitOrder()">提交订单</button>
+        </div>
+    </div>
+
+    <script>
+        // 1. 初始化 Supabase
+        const SUPABASE_URL = 'https://hyvucrvuvppmqwmbllhx.supabase.co';
+        const SUPABASE_ANON_KEY = 'sb_publishable_yr8WcSaae5gr11C_H-AJVg_bKczDwFt';
+        const supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+        // 读取当前桌号与订单 ID
+        const urlParams = new URLSearchParams(window.location.search);
+        const currentTable = urlParams.get('table') || sessionStorage.getItem('currentTable') || '';
+        const currentOrderId = sessionStorage.getItem('currentOrderId') || '';
+
+        if (currentTable) {
+            sessionStorage.setItem('currentTable', currentTable);
+            document.getElementById('tableBadge').innerText = `Table ${currentTable}`;
+        } else {
+            document.getElementById('tableBadge').innerText = 'No Table';
+        }
+
+        // 状态数据
+        let categories = [];
+        let menuItems = [];
+        let activeCategoryId = 'all';
+        const cart = {}; // { itemId: { item, qty } }
+
+        // 演示用默认菜品（当 Supabase 的 menu_items 表还是空的时候自动显示）
+        const FALLBACK_CATEGORIES = [
+            { id: 'cat-1', name: 'Sandwiches', img: 'https://images.unsplash.com/photo-1528735602780-2552fd46c7af?auto=format&fit=crop&w=200&q=80' },
+            { id: 'cat-2', name: 'Desserts', img: 'https://images.unsplash.com/photo-1551024601-bec78aea704b?auto=format&fit=crop&w=200&q=80' },
+            { id: 'cat-3', name: 'Drinks', img: 'https://images.unsplash.com/photo-1513558161293-cdaf765ed2fd?auto=format&fit=crop&w=200&q=80' }
+        ];
+
+        const FALLBACK_ITEMS = [
+            {
+                id: 'demo-1',
+                category_id: 'cat-1',
+                name: 'Artichoke Sandwich',
+                price: 15.50,
+                description: 'Artichoke, spinach, cheddar and mushrooms.',
+                image_url: 'https://images.unsplash.com/photo-1528735602780-2552fd46c7af?auto=format&fit=crop&w=400&q=80',
+                is_best_seller: true,
+                is_demo: true
+            },
+            {
+                id: 'demo-2',
+                category_id: 'cat-1',
+                name: 'Egg Sandwich',
+                price: 12.90,
+                description: 'Tomato, mozzarella topped with fried egg.',
+                image_url: 'https://images.unsplash.com/photo-1525351484163-7529414344d8?auto=format&fit=crop&w=400&q=80',
+                is_best_seller: true,
+                is_demo: true
+            },
+            {
+                id: 'demo-3',
+                category_id: 'cat-1',
+                name: 'Chili Chicken',
+                price: 14.50,
+                description: 'Chicken, rocket and chili peppers with herb sauce.',
+                image_url: 'https://images.unsplash.com/photo-1550547660-d9450f859349?auto=format&fit=crop&w=400&q=80',
+                is_best_seller: false,
+                is_demo: true
+            },
+            {
+                id: 'demo-4',
+                category_id: 'cat-2',
+                name: 'Berry Waffle',
+                price: 16.00,
+                description: 'Warm crispy waffle with fresh berries and honey.',
+                image_url: 'https://images.unsplash.com/photo-1562376552-0d160a2f238d?auto=format&fit=crop&w=400&q=80',
+                is_best_seller: false,
+                is_demo: true
+            }
+        ];
+
+        // 2. 加载分类与菜品（优先从 Supabase 读取）
+        async function loadData() {
+            try {
+                const [catRes, itemRes] = await Promise.all([
+                    supabaseClient.from('categories').select('*'),
+                    supabaseClient.from('menu_items').select('*').eq('is_available', true)
+                ]);
+
+                if (!catRes.error && catRes.data && catRes.data.length > 0) {
+                    categories = catRes.data;
+                } else {
+                    categories = FALLBACK_CATEGORIES;
+                }
+
+                if (!itemRes.error && itemRes.data && itemRes.data.length > 0) {
+                    menuItems = itemRes.data;
+                } else {
+                    menuItems = FALLBACK_ITEMS;
+                }
+            } catch (err) {
+                console.warn('读取 Supabase 菜单失败，已切换为演示菜单：', err.message);
+                categories = FALLBACK_CATEGORIES;
+                menuItems = FALLBACK_ITEMS;
+            }
+
+            renderCategories();
+            renderMenu();
+        }
+
+        // 渲染分类胶囊
+        function renderCategories() {
+            const container = document.getElementById('categoryList');
+            const defaultImg = 'https://images.unsplash.com/photo-1504674900247-0877df9cc836?auto=format&fit=crop&w=200&q=80';
+
+            const allBtn = `
+                <div class="cat-pill ${activeCategoryId === 'all' ? 'active' : ''}" onclick="selectCategory('all')">
+                    <img src="${defaultImg}" alt="All">
+                    <span>All</span>
+                </div>
+            `;
+
+            const pills = categories.map(cat => {
+                // 如果数据库分类没有图片，就自动取该分类下第一道菜的图
+                const firstItem = menuItems.find(i => i.category_id === cat.id);
+                const img = cat.img || (firstItem && firstItem.image_url) || defaultImg;
+                return `
+                    <div class="cat-pill ${activeCategoryId === cat.id ? 'active' : ''}" onclick="selectCategory('${cat.id}')">
+                        <img src="${img}" alt="${cat.name}">
+                        <span>${cat.name}</span>
+                    </div>
+                `;
+            }).join('');
+
+            container.innerHTML = allBtn + pills;
+        }
+
+        function selectCategory(catId) {
+            activeCategoryId = catId;
+            renderCategories();
+            renderMenu();
+        }
+
+        // 渲染菜品卡片
+        function renderMenu() {
+            const listEl = document.getElementById('menuList');
+            const keyword = document.getElementById('searchInput').value.trim().toLowerCase();
+
+            const filtered = menuItems.filter(item => {
+                const matchCat = activeCategoryId === 'all' || item.category_id === activeCategoryId;
+                const matchKey = !keyword ||
+                    item.name.toLowerCase().includes(keyword) ||
+                    (item.description && item.description.toLowerCase().includes(keyword));
+                return matchCat && matchKey;
+            });
+
+            if (filtered.length === 0) {
+                listEl.innerHTML = '<div class="empty-state">没有找到匹配的菜品</div>';
+                return;
+            }
+
+            listEl.innerHTML = filtered.map(item => {
+                const qty = cart[item.id] ? cart[item.id].qty : 0;
+                const imgUrl = item.image_url || 'https://images.unsplash.com/photo-1546069901-ba9599a7e63c?auto=format&fit=crop&w=400&q=80';
+                const priceText = `RM ${Number(item.price).toFixed(2)}`;
+
+                return `
+                    <div class="food-card">
+                        <div class="food-img-wrap">
+                            <img src="${imgUrl}" alt="${item.name}">
+                            ${item.is_best_seller ? '<span class="badge-best">Best Seller</span>' : ''}
+                        </div>
+                        <div class="food-info">
+                            <div class="food-top">
+                                <div class="food-name">${item.name}</div>
+                                <div class="food-price">${priceText}</div>
+                            </div>
+                            <div class="food-bottom">
+                                <div class="food-desc">${item.description || 'Delicious freshly prepared dish.'}</div>
+                                <div class="stepper">
+                                    ${qty > 0 ? `
+                                        <button class="btn-qty minus" onclick="updateQty('${item.id}', -1)">−</button>
+                                        <span class="qty-num">${qty}</span>
+                                    ` : ''}
+                                    <button class="btn-qty" onclick="updateQty('${item.id}', 1)">+</button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        // 加减数量
+        function updateQty(itemId, delta) {
+            const item = menuItems.find(i => i.id === itemId);
+            if (!item) return;
+
+            if (!cart[itemId]) {
+                cart[itemId] = { item, qty: 0 };
+            }
+            cart[itemId].qty += delta;
+
+            if (cart[itemId].qty <= 0) {
+                delete cart[itemId];
+            }
+
+            renderMenu();
+            updateCartBar();
+        }
+
+        // 更新底部悬浮购物车
+        function updateCartBar() {
+            const entries = Object.values(cart);
+            const totalQty = entries.reduce((sum, e) => sum + e.qty, 0);
+            const totalPrice = entries.reduce((sum, e) => sum + e.qty * Number(e.item.price), 0);
+
+            const wrap = document.getElementById('cartBarWrap');
+            if (totalQty > 0) {
+                wrap.style.display = 'block';
+                document.getElementById('cartCount').innerText = totalQty;
+                document.getElementById('cartTotal').innerText = `RM ${totalPrice.toFixed(2)}`;
+            } else {
+                wrap.style.display = 'none';
+            }
+        }
+
+        // 提交订单到 Supabase order_items 表
+        async function submitOrder() {
+            const entries = Object.values(cart);
+            if (entries.length === 0) return;
+
+            const btn = document.getElementById('submitOrderBtn');
+            btn.disabled = true;
+            btn.innerText = '提交中...';
+
+            try {
+                // 如果当前是演示菜品或还没生成 order_id，先提示成功
+                const hasDemo = entries.some(e => e.item.is_demo);
+                if (hasDemo || !currentOrderId) {
+                    alert(`下单成功！（演示模式）\n桌号：${currentTable || '未指定'}\n共 ${entries.reduce((s, e) => s + e.qty, 0)} 份餐点`);
+                    Object.keys(cart).forEach(k => delete cart[k]);
+                    renderMenu();
+                    updateCartBar();
+                    return;
+                }
+
+                const rows = entries.map(e => ({
+                    order_id: currentOrderId,
+                    menu_item_id: e.item.id,
+                    quantity: e.qty,
+                    unit_price: Number(e.item.price)
+                }));
+
+                const { error } = await supabaseClient
+                    .from('order_items')
+                    .upsert(rows, { onConflict: 'order_id,menu_item_id' });
+
+                if (error) throw error;
+
+                alert(`下单成功！厨房已收到 Table ${currentTable} 的订单。`);
+                Object.keys(cart).forEach(k => delete cart[k]);
+                renderMenu();
+                updateCartBar();
+            } catch (err) {
+                console.error(err);
+                alert('提交订单失败：' + err.message);
+            } finally {
+                btn.disabled = false;
+                btn.innerText = '提交订单';
+            }
+        }
+
+        function goBack() {
+            window.location.href = currentTable
+                ? `index.html?table=${encodeURIComponent(currentTable)}`
+                : 'index.html';
+        }
+
+        window.onload = loadData;
+    </script>
+</body>
+</html>
